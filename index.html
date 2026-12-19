@@ -26,18 +26,76 @@
     const tg = window.Telegram?.WebApp;
     if (tg) tg.ready();
     let ws = null;
+    let reconnectTimer = null;
+    let heartbeatTimer = null;
     const log = (t) => { const el = document.getElementById('log'); el.textContent += t + '\n'; };
+
+    function stopHeartbeat() {
+      if (heartbeatTimer !== null) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+    }
+
     function connectRoom() {
       const room = document.getElementById('room').value.trim() || 'room1';
-      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(room)}`);
-      ws.onopen = () => log('Підключено до кімнати: ' + room);
-      ws.onmessage = (e) => log('Гравець: ' + e.data);
-      ws.onclose = () => log('Зʼєднання закрито');
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      stopHeartbeat();
+      const previousSocket = ws;
+      ws = null;
+      if (previousSocket) previousSocket.close();
+      openRoomSocket(room);
     }
+
+    function openRoomSocket(room) {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const socket = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(room)}`);
+      let lastPongAt = Date.now();
+      ws = socket;
+
+      socket.onopen = () => {
+        if (ws !== socket) return;
+        lastPongAt = Date.now();
+        log('Підключено до кімнати: ' + room);
+        heartbeatTimer = setInterval(() => {
+          if (ws !== socket) return;
+          if (Date.now() - lastPongAt > 45000) {
+            socket.close();
+            return;
+          }
+          if (socket.readyState === WebSocket.OPEN) socket.send('__ping__');
+        }, 20000);
+      };
+
+      socket.onmessage = (event) => {
+        if (ws !== socket) return;
+        if (event.data === '__pong__') {
+          lastPongAt = Date.now();
+        } else if (event.data === '__ping__') {
+          socket.send('__pong__');
+        } else {
+          log('Гравець: ' + event.data);
+        }
+      };
+
+      socket.onclose = () => {
+        if (ws !== socket) return;
+        ws = null;
+        stopHeartbeat();
+        log('Зʼєднання втрачено; повторне підключення…');
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          openRoomSocket(room);
+        }, 2000);
+      };
+    }
+
     function sendMsg() {
       const inp = document.getElementById('msg');
-      if (ws && ws.readyState === 1 && inp.value.trim()) {
+      if (ws && ws.readyState === WebSocket.OPEN && inp.value.trim()) {
         ws.send(inp.value.trim());
         log('Ви: ' + inp.value.trim());
         inp.value = '';

@@ -49,7 +49,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str) -> None:
     try:
         while True:
             data = await websocket.receive_text()
-            for client in list(clients):
+            if data == "__ping__":
+                await websocket.send_text("__pong__")
+                continue
+            if data == "__pong__":
+                continue
+            for client in tuple(clients):
                 if client is not websocket:
                     await client.send_text(data)
     except WebSocketDisconnect:
