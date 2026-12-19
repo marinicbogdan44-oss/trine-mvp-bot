@@ -31,12 +31,12 @@ bot: Bot | None = None
 
 game_rooms: Dict[str, "GameRoom"] = {}
 ROOM_DEFINITIONS = (
-    ("piterik-heart", "Пітьорік ♥", 5, 50),
-    ("mazhorka-diamond", "Мажорка ♦", 50, 500),
-    ("dvatcunia-diamond", "Двацуня ♦", 20, 200),
-    ("piterik-spade", "Пітьорік 2 ♠", 5, 50),
-    ("chirik-spade", "Чірік ♠", 10, 100),
-    ("leska-spade", "Леська ♠", 200, 2000),
+    ("piterik-heart", "Пітьорік ♥", 5, 50, 5, 10, 50),
+    ("mazhorka-diamond", "Мажорка ♦", 50, 500, 50, 100, 200),
+    ("dvatcunia-diamond", "Двацуня ♦", 20, 200, 20, 40, 100),
+    ("piterik-spade", "Пітьорік 2 ♠", 5, 50, 5, 10, 50),
+    ("chirik-spade", "Чірік ♠", 10, 100, 10, 20, 50),
+    ("leska-spade", "Леська ♠", 200, 2000, 200, 400, 2000),
 )
 ROOM_MODES = (("trinka", "Trinka"), ("trinka-blind", "Trinka (Сліпий)"))
 MAX_ROOM_PLAYERS = 11
@@ -48,16 +48,18 @@ PUBLIC_ROOMS = tuple(
         "name": name,
         "min": minimum,
         "max": maximum,
+        "call": call,
+        "raise": raise_amount,
+        "all_in": all_in,
         "max_players": MAX_ROOM_PLAYERS,
     }
     for mode_id, mode_name in ROOM_MODES
-    for room_id, name, minimum, maximum in ROOM_DEFINITIONS
+    for room_id, name, minimum, maximum, call, raise_amount, all_in in ROOM_DEFINITIONS
 )
 PUBLIC_ROOM_IDS = {room["id"] for room in PUBLIC_ROOMS}
-ANTE = 2
+ROOM_CONFIG_BY_ID = {room["id"]: room for room in PUBLIC_ROOMS}
 TURN_SECONDS = 10
 READY_SECONDS = 4
-RAISE_AMOUNT = 4
 SUITS = ("♠", "♥", "♦", "♣")
 SUIT_ORDER = {suit: index for index, suit in enumerate(SUITS)}
 RANKS = tuple(range(2, 15))
@@ -377,6 +379,7 @@ def settle_game_bank(
 
 
 def room_state(room: GameRoom, viewer_id: int) -> Dict[str, object]:
+    rules = ROOM_CONFIG_BY_ID[room.room_id]
     players = []
     for tg_id, player in room.players.items():
         is_viewer = tg_id == viewer_id
@@ -401,6 +404,14 @@ def room_state(room: GameRoom, viewer_id: int) -> Dict[str, object]:
         if room.phase == "playing"
         else 0
     )
+    viewer_contribution = room.contributions.get(viewer_id, 0)
+    viewer_balance = int(room.players.get(viewer_id, {}).get("balance", 0))
+    raise_amount = int(rules["raise"])
+    all_in_amount = int(rules["all_in"])
+    raise_target = room.current_bet + raise_amount
+    raise_cost = max(0, raise_target - viewer_contribution)
+    all_in_target = min(viewer_contribution + viewer_balance, all_in_amount)
+    all_in_cost = max(0, all_in_target - viewer_contribution)
     return {
         "type": "game_state",
         "room_id": room.room_id,
@@ -412,7 +423,13 @@ def room_state(room: GameRoom, viewer_id: int) -> Dict[str, object]:
         "actor": room.actor,
         "seconds_left": max(0, int((room.deadline or time.monotonic()) - time.monotonic() + 0.999)),
         "to_call": to_call,
-        "raise_amount": RAISE_AMOUNT,
+        "call_amount": int(rules["call"]),
+        "raise_amount": raise_amount,
+        "raise_cost": raise_cost,
+        "can_raise": raise_target <= all_in_amount and raise_cost <= viewer_balance,
+        "all_in_amount": all_in_amount,
+        "all_in_cost": all_in_cost,
+        "can_all_in": all_in_target > viewer_contribution and all_in_target >= room.current_bet,
         "winner": room.winner,
         "payout": room.payout,
         "admin_cut": room.admin_cut,
@@ -444,6 +461,7 @@ async def start_ready_countdown_locked(room: GameRoom) -> None:
     ):
         return
 
+    call_amount = int(ROOM_CONFIG_BY_ID[room.room_id]["call"])
     try:
         admin_telegram_id()
     except RuntimeError as error:
@@ -457,7 +475,7 @@ async def start_ready_countdown_locked(room: GameRoom) -> None:
 
     player_ids = list(room.players)
     balances = {tg_id: get_balance(tg_id) for tg_id in player_ids}
-    underfunded = [tg_id for tg_id, balance in balances.items() if balance < ANTE]
+    underfunded = [tg_id for tg_id, balance in balances.items() if balance < call_amount]
     if underfunded:
         room.phase = "showdown"
         room.winner = next((tg_id for tg_id in player_ids if tg_id not in underfunded), None)
@@ -480,7 +498,7 @@ async def start_ready_countdown_locked(room: GameRoom) -> None:
             ).fetchone()
             for tg_id in player_ids
         }
-        if any(row is None or row["balance"] < ANTE for row in current_balances.values()):
+        if any(row is None or row["balance"] < call_amount for row in current_balances.values()):
             room.phase = "waiting"
             room.deadline = None
             room.result_message = "Баланс змінився під час запуску. Натисніть «Готовий» ще раз."
@@ -491,7 +509,7 @@ async def start_ready_countdown_locked(room: GameRoom) -> None:
         for tg_id in player_ids:
             connection.execute(
                 "UPDATE users SET balance = balance - ? WHERE tg_id = ?",
-                (ANTE, tg_id),
+                (call_amount, tg_id),
             )
 
     for tg_id in player_ids:
@@ -500,9 +518,9 @@ async def start_ready_countdown_locked(room: GameRoom) -> None:
     random.SystemRandom().shuffle(deck)
     room.round_number += 1
     room.hands = {tg_id: [deck.pop(), deck.pop(), deck.pop()] for tg_id in player_ids}
-    room.contributions = {tg_id: ANTE for tg_id in player_ids}
-    room.bank = ANTE * len(player_ids)
-    room.current_bet = ANTE * 2
+    room.contributions = {tg_id: call_amount for tg_id in player_ids}
+    room.bank = call_amount * len(player_ids)
+    room.current_bet = call_amount * 2
     room.winner = None
     room.payout = 0
     room.admin_cut = 0
@@ -636,11 +654,19 @@ async def process_game_message(room: GameRoom, tg_id: int, raw_data: str) -> Non
             return
         room.actor = opponent_id
     elif action in ("raise", "all_in"):
-        target_bet = (
-            room.current_bet + RAISE_AMOUNT
-            if action == "raise"
-            else room.contributions[tg_id] + balance
-        )
+        rules = ROOM_CONFIG_BY_ID[room.room_id]
+        all_in_limit = int(rules["all_in"])
+        if action == "raise":
+            target_bet = room.current_bet + int(rules["raise"])
+            if target_bet > all_in_limit:
+                room.result_message = "Досягнуто ліміту ставки для цієї кімнати."
+                await send_game_state(room)
+                return
+        else:
+            target_bet = min(
+                room.contributions[tg_id] + balance,
+                all_in_limit,
+            )
         if action == "all_in" and target_bet < room.current_bet:
             await finish_round(room, opponent_id, "Недостатньо балансу, щоб підтримати ставку — автоматичний програш.")
             return
@@ -933,6 +959,9 @@ async def room_counts() -> list[Dict[str, object]]:
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str) -> None:
     await websocket.accept()
+    if room_id not in PUBLIC_ROOM_IDS:
+        await websocket.close(code=4404, reason="Кімната не знайдена")
+        return
     try:
         auth_message = await asyncio.wait_for(websocket.receive_text(), timeout=10)
         auth_payload = json.loads(auth_message)
