@@ -3,12 +3,14 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import sqlite3
 import time
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl
-from typing import Dict, Literal, Set
+from typing import Dict, Literal
 
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart
@@ -27,8 +29,85 @@ app = FastAPI()
 dp = Dispatcher()
 bot: Bot | None = None
 
-rooms: Dict[str, Set[WebSocket]] = {}
+game_rooms: Dict[str, "GameRoom"] = {}
 PUBLIC_ROOM_IDS = {"room1", "room2", "room3", "room4", "room5", "room6"}
+ANTE = 2
+TURN_SECONDS = 10
+READY_SECONDS = 4
+RAISE_AMOUNT = 4
+SUITS = ("♠", "♥", "♦", "♣")
+SUIT_ORDER = {suit: index for index, suit in enumerate(SUITS)}
+RANKS = tuple(range(2, 15))
+
+
+@dataclass
+class GameRoom:
+    room_id: str
+    clients: Dict[int, WebSocket] = field(default_factory=dict)
+    players: Dict[int, Dict[str, object]] = field(default_factory=dict)
+    hands: Dict[int, list[Dict[str, object]]] = field(default_factory=dict)
+    contributions: Dict[int, int] = field(default_factory=dict)
+    phase: str = "waiting"
+    bank: int = 0
+    current_bet: int = 0
+    actor: int | None = None
+    deadline: float | None = None
+    round_number: int = 0
+    winner: int | None = None
+    payout: int = 0
+    admin_cut: int = 0
+    result_message: str = ""
+    countdown_task: asyncio.Task | None = None
+    turn_task: asyncio.Task | None = None
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+def card_value(rank: int) -> int:
+    if rank == 14:
+        return 11
+    return min(rank, 10)
+
+
+def hand_score(hand: list[Dict[str, object]]) -> int:
+    ranks = [int(card["rank"]) for card in hand]
+    values = [card_value(rank) for rank in ranks]
+    if len(set(ranks)) == 1:
+        return 41 if ranks[0] == 6 else values[0] * 3
+
+    rank_counts = {rank: ranks.count(rank) for rank in set(ranks)}
+    pair_rank = next((rank for rank, count in rank_counts.items() if count == 2), None)
+    pair_score = 0
+    if pair_rank is not None:
+        pair_score = (
+            24
+            if pair_rank == 6
+            else sum(value for rank, value in zip(ranks, values) if rank == pair_rank)
+        )
+
+    joker_index = next(
+        (
+            index
+            for index, card in enumerate(hand)
+            if int(card["rank"]) == 6 and card["suit"] == "♠"
+        ),
+        None,
+    )
+    suit_totals: Dict[str, int] = {}
+    for index, card in enumerate(hand):
+        if index == joker_index:
+            continue
+        suit = str(card["suit"])
+        suit_totals[suit] = suit_totals.get(suit, 0) + values[index]
+    suit_score = max(suit_totals.values(), default=0) + (11 if joker_index is not None else 0)
+    return max(pair_score, suit_score)
+
+
+def new_deck() -> list[Dict[str, object]]:
+    return [
+        {"rank": rank, "suit": suit, "value": card_value(rank)}
+        for suit in SUITS
+        for rank in RANKS
+    ]
 
 
 class BalanceAdjustment(BaseModel):
@@ -173,6 +252,377 @@ def require_admin(
     if configured_admin_id != telegram_id or not isinstance(username, str) or username.lower() != "bos7372":
         raise HTTPException(status_code=403, detail="Admin access required")
     return telegram_user
+
+
+def admin_telegram_id() -> int:
+    value = os.getenv("ADMIN_ID", "")
+    try:
+        telegram_id = int(value)
+    except ValueError:
+        raise RuntimeError("ADMIN_ID must be configured as a Telegram numeric ID") from None
+    if telegram_id <= 0:
+        raise RuntimeError("ADMIN_ID must be a positive Telegram numeric ID")
+    return telegram_id
+
+
+def debit_balance(tg_id: int, amount: int) -> bool:
+    with connect_database() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        result = connection.execute(
+            "UPDATE users SET balance = balance - ? WHERE tg_id = ? AND balance >= ?",
+            (amount, tg_id, amount),
+        )
+        return result.rowcount == 1
+
+
+def get_balance(tg_id: int) -> int:
+    with connect_database() as connection:
+        row = connection.execute("SELECT balance FROM users WHERE tg_id = ?", (tg_id,)).fetchone()
+        if row is None:
+            raise RuntimeError(f"Game user {tg_id} is missing from the users table")
+        return int(row["balance"])
+
+
+def settle_game_bank(
+    room: GameRoom,
+    winner_id: int,
+    refund_id: int | None = None,
+    refund_amount: int = 0,
+) -> tuple[int, int]:
+    admin_id = admin_telegram_id()
+    payout = int(room.bank * 0.95)
+    admin_cut = room.bank - payout
+    now = datetime.now(timezone.utc).isoformat()
+    with connect_database() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            """
+            INSERT INTO users (tg_id, username, display_name, balance, referral_balance, created_at)
+            VALUES (?, 'bos7372', 'Адміністратор', 0, 0, ?)
+            ON CONFLICT(tg_id) DO NOTHING
+            """,
+            (admin_id, now),
+        )
+        if refund_id is not None and refund_amount:
+            connection.execute(
+                "UPDATE users SET balance = balance + ? WHERE tg_id = ?",
+                (refund_amount, refund_id),
+            )
+        connection.execute(
+            "UPDATE users SET balance = balance + ? WHERE tg_id = ?",
+            (payout, winner_id),
+        )
+        connection.execute(
+            "UPDATE users SET balance = balance + ? WHERE tg_id = ?",
+            (admin_cut, admin_id),
+        )
+    return payout, admin_cut
+
+
+def room_state(room: GameRoom, viewer_id: int) -> Dict[str, object]:
+    players = []
+    for tg_id, player in room.players.items():
+        is_viewer = tg_id == viewer_id
+        reveal = room.phase == "showdown"
+        players.append(
+            {
+                "tg_id": tg_id,
+                "name": player["name"],
+                "username": player["username"],
+                "balance": player["balance"],
+                "ready": player["ready"],
+                "connected": tg_id in room.clients,
+                "contribution": room.contributions.get(tg_id, 0),
+                "hand": room.hands.get(tg_id, []) if is_viewer or reveal else [],
+                "card_count": len(room.hands.get(tg_id, [])),
+                "score": hand_score(room.hands[tg_id]) if reveal and tg_id in room.hands else None,
+                "winner": room.winner == tg_id,
+            }
+        )
+    to_call = (
+        max(0, room.current_bet - room.contributions.get(viewer_id, 0))
+        if room.phase == "playing"
+        else 0
+    )
+    return {
+        "type": "game_state",
+        "room_id": room.room_id,
+        "round": room.round_number,
+        "phase": room.phase,
+        "players": players,
+        "bank": room.bank,
+        "current_bet": room.current_bet,
+        "actor": room.actor,
+        "seconds_left": max(0, int((room.deadline or time.monotonic()) - time.monotonic() + 0.999)),
+        "to_call": to_call,
+        "raise_amount": RAISE_AMOUNT,
+        "winner": room.winner,
+        "payout": room.payout,
+        "admin_cut": room.admin_cut,
+        "result_message": room.result_message,
+        "can_act": room.phase == "playing" and room.actor == viewer_id,
+    }
+
+
+async def send_game_state(room: GameRoom) -> None:
+    for tg_id, websocket in tuple(room.clients.items()):
+        try:
+            await websocket.send_text(json.dumps(room_state(room, tg_id), ensure_ascii=False))
+        except RuntimeError:
+            if room.clients.get(tg_id) is websocket:
+                room.clients.pop(tg_id, None)
+
+
+async def start_ready_countdown(room: GameRoom) -> None:
+    await asyncio.sleep(READY_SECONDS)
+    async with room.lock:
+        await start_ready_countdown_locked(room)
+
+
+async def start_ready_countdown_locked(room: GameRoom) -> None:
+    room.countdown_task = None
+    room.deadline = None
+    if room.phase != "countdown" or len(room.players) != 2 or not all(
+        player["ready"] for player in room.players.values()
+    ):
+        return
+
+    try:
+        admin_telegram_id()
+    except RuntimeError as error:
+        room.phase = "waiting"
+        room.result_message = str(error)
+        room.deadline = None
+        for player in room.players.values():
+            player["ready"] = False
+        await send_game_state(room)
+        return
+
+    player_ids = list(room.players)
+    balances = {tg_id: get_balance(tg_id) for tg_id in player_ids}
+    underfunded = [tg_id for tg_id, balance in balances.items() if balance < ANTE]
+    if underfunded:
+        room.phase = "showdown"
+        room.winner = next((tg_id for tg_id in player_ids if tg_id not in underfunded), None)
+        room.payout = 0
+        room.admin_cut = 0
+        room.deadline = None
+        room.result_message = "Недостатньо балансу для ставки. Гравець програв автоматично."
+        for tg_id, balance in balances.items():
+            room.players[tg_id]["balance"] = balance
+            room.players[tg_id]["ready"] = False
+        await send_game_state(room)
+        return
+
+    with connect_database() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        current_balances = {
+            tg_id: connection.execute(
+                "SELECT balance FROM users WHERE tg_id = ?",
+                (tg_id,),
+            ).fetchone()
+            for tg_id in player_ids
+        }
+        if any(row is None or row["balance"] < ANTE for row in current_balances.values()):
+            room.phase = "waiting"
+            room.deadline = None
+            room.result_message = "Баланс змінився під час запуску. Натисніть «Готовий» ще раз."
+            for player in room.players.values():
+                player["ready"] = False
+            await send_game_state(room)
+            return
+        for tg_id in player_ids:
+            connection.execute(
+                "UPDATE users SET balance = balance - ? WHERE tg_id = ?",
+                (ANTE, tg_id),
+            )
+
+    for tg_id in player_ids:
+        room.players[tg_id]["balance"] = get_balance(tg_id)
+    deck = new_deck()
+    random.SystemRandom().shuffle(deck)
+    room.round_number += 1
+    room.hands = {tg_id: [deck.pop(), deck.pop(), deck.pop()] for tg_id in player_ids}
+    room.contributions = {tg_id: ANTE for tg_id in player_ids}
+    room.bank = ANTE * len(player_ids)
+    room.current_bet = ANTE * 2
+    room.winner = None
+    room.payout = 0
+    room.admin_cut = 0
+    room.result_message = ""
+    room.actor = random.SystemRandom().choice(player_ids)
+    room.phase = "playing"
+    room.deadline = None
+    room.deadline = time.monotonic() + TURN_SECONDS
+    room.turn_task = asyncio.create_task(expire_turn(room, room.round_number, room.actor))
+    await send_game_state(room)
+
+
+async def expire_turn(room: GameRoom, round_number: int, actor: int) -> None:
+    await asyncio.sleep(TURN_SECONDS)
+    async with room.lock:
+        if room.phase == "playing" and room.round_number == round_number and room.actor == actor:
+            await finish_round(room, next(tg_id for tg_id in room.players if tg_id != actor), "Час ходу вичерпано — автоматичний пас.")
+
+
+async def finish_round(room: GameRoom, winner_id: int | None, message: str) -> None:
+    if room.turn_task is not None and room.turn_task is not asyncio.current_task():
+        room.turn_task.cancel()
+    room.turn_task = None
+    room.deadline = None
+    room.actor = None
+    room.phase = "showdown"
+    room.winner = winner_id
+    room.result_message = message
+    if winner_id is None:
+        room.payout = 0
+        room.admin_cut = 0
+    else:
+        refund_id = None
+        uncalled = 0
+        if room.contributions:
+            high_contributor = max(room.contributions, key=room.contributions.get)
+            low_amount = min(room.contributions.values())
+            uncalled = room.contributions[high_contributor] - low_amount
+            if uncalled:
+                refund_id = high_contributor
+                room.bank -= uncalled
+        room.payout, room.admin_cut = settle_game_bank(room, winner_id, refund_id, uncalled)
+        if refund_id is not None:
+            room.contributions[refund_id] -= uncalled
+            room.players[refund_id]["balance"] = get_balance(refund_id)
+        room.players[winner_id]["balance"] = get_balance(winner_id)
+        admin_id = admin_telegram_id()
+        if admin_id in room.players:
+            room.players[admin_id]["balance"] = get_balance(admin_id)
+    for tg_id in room.players:
+        room.players[tg_id]["ready"] = False
+    await send_game_state(room)
+
+
+async def handle_game_message(room: GameRoom, tg_id: int, raw_data: str) -> None:
+    async with room.lock:
+        await process_game_message(room, tg_id, raw_data)
+
+
+async def process_game_message(room: GameRoom, tg_id: int, raw_data: str) -> None:
+    if raw_data == "__ping__":
+        websocket = room.clients.get(tg_id)
+        if websocket is not None:
+            await websocket.send_text("__pong__")
+        return
+    if raw_data == "__pong__":
+        return
+    try:
+        data = json.loads(raw_data)
+    except json.JSONDecodeError:
+        return
+    if not isinstance(data, dict):
+        return
+
+    message_type = data.get("type")
+    if message_type == "ready":
+        if room.phase == "showdown":
+            room.phase = "waiting"
+            room.bank = 0
+            room.current_bet = 0
+            room.hands.clear()
+            room.contributions.clear()
+            room.winner = None
+            room.payout = 0
+            room.admin_cut = 0
+            room.result_message = ""
+        if room.phase != "waiting":
+            return
+        room.players[tg_id]["ready"] = not bool(room.players[tg_id]["ready"])
+        if len(room.players) == 2 and all(player["ready"] for player in room.players.values()):
+            room.phase = "countdown"
+            room.deadline = time.monotonic() + READY_SECONDS
+            room.countdown_task = asyncio.create_task(start_ready_countdown(room))
+        await send_game_state(room)
+        return
+
+    if message_type == "leave":
+        if room.phase == "playing":
+            await finish_round(
+                room,
+                next(player_id for player_id in room.players if player_id != tg_id),
+                f"{room.players[tg_id]['name']} залишив стіл.",
+            )
+        return
+
+    if message_type != "action" or room.phase != "playing" or room.actor != tg_id:
+        return
+
+    action = data.get("action")
+    opponent_id = next(player_id for player_id in room.players if player_id != tg_id)
+    to_call = max(0, room.current_bet - room.contributions[tg_id])
+    balance = get_balance(tg_id)
+    if action == "fold":
+        await finish_round(room, opponent_id, f"{room.players[tg_id]['name']} скинув карти.")
+        return
+    if action in ("call", "support"):
+        if to_call > balance:
+            await finish_round(room, opponent_id, "Недостатньо балансу, щоб підтримати ставку — автоматичний програш.")
+            return
+        if to_call and not debit_balance(tg_id, to_call):
+            await finish_round(room, opponent_id, "Недостатньо балансу, щоб підтримати ставку — автоматичний програш.")
+            return
+        room.players[tg_id]["balance"] = get_balance(tg_id)
+        room.contributions[tg_id] += to_call
+        room.bank += to_call
+        if all(
+            room.contributions[player_id] >= room.current_bet
+            for player_id in room.players
+        ):
+            await finish_round(room, determine_winner(room), "Карти відкрито. Переможець визначений за комбінацією.")
+            return
+        room.actor = opponent_id
+    elif action in ("raise", "all_in"):
+        target_bet = (
+            room.current_bet + RAISE_AMOUNT
+            if action == "raise"
+            else room.contributions[tg_id] + balance
+        )
+        if action == "all_in" and target_bet < room.current_bet:
+            await finish_round(room, opponent_id, "Недостатньо балансу, щоб підтримати ставку — автоматичний програш.")
+            return
+        amount = target_bet - room.contributions[tg_id]
+        if amount <= 0 or amount > balance:
+            await finish_round(room, opponent_id, "Недостатньо балансу для ставки — автоматичний програш.")
+            return
+        if not debit_balance(tg_id, amount):
+            await finish_round(room, opponent_id, "Недостатньо балансу для ставки — автоматичний програш.")
+            return
+        room.players[tg_id]["balance"] = get_balance(tg_id)
+        room.contributions[tg_id] += amount
+        room.bank += amount
+        room.current_bet = room.contributions[tg_id]
+        room.actor = opponent_id
+    else:
+        return
+
+    room.deadline = time.monotonic() + TURN_SECONDS
+    if room.turn_task is not None:
+        room.turn_task.cancel()
+    room.turn_task = asyncio.create_task(expire_turn(room, room.round_number, room.actor))
+    await send_game_state(room)
+
+
+def determine_winner(room: GameRoom) -> int:
+    return max(
+        room.players,
+        key=lambda tg_id: (
+            hand_score(room.hands[tg_id]),
+            sorted(
+                (
+                    card_value(int(card["rank"])),
+                    SUIT_ORDER[str(card["suit"])],
+                )
+                for card in room.hands[tg_id]
+            ),
+        ),
+    )
 
 
 @dp.message(CommandStart())
@@ -376,37 +826,84 @@ def commission_counter(
 @app.get("/api/rooms")
 async def room_counts() -> Dict[str, int]:
     return {
-        room_id: len(clients)
+        room_id: len(room.clients) if room is not None else 0
         for room_id in PUBLIC_ROOM_IDS
-        for clients in [rooms.get(room_id, set())]
+        for room in [game_rooms.get(room_id)]
     }
 
 
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str) -> None:
     await websocket.accept()
-    clients = rooms.setdefault(room_id, set())
-    clients.add(websocket)
+    try:
+        auth_message = await asyncio.wait_for(websocket.receive_text(), timeout=10)
+        auth_payload = json.loads(auth_message)
+        if not isinstance(auth_payload, dict) or auth_payload.get("type") != "auth":
+            raise HTTPException(status_code=401, detail="Telegram initData is required")
+        init_data = auth_payload.get("init_data")
+        if not isinstance(init_data, str) or not init_data:
+            raise HTTPException(status_code=401, detail="Telegram initData is required")
+        telegram_user = verify_telegram_init_data(init_data)
+    except HTTPException as error:
+        await websocket.close(code=4401 if error.status_code == 401 else 1013)
+        return
+    except WebSocketDisconnect:
+        return
+    except (asyncio.TimeoutError, json.JSONDecodeError):
+        await websocket.close(code=4401)
+        return
+    username = telegram_user.get("username")
+    username = username if isinstance(username, str) else None
+    display_name = " ".join(
+        part
+        for part in (telegram_user.get("first_name"), telegram_user.get("last_name"))
+        if isinstance(part, str) and part
+    ) or username or "Гравець"
+    tg_id = int(telegram_user["id"])
+    player = register_user(tg_id, username, display_name)
+    room = game_rooms.setdefault(room_id, GameRoom(room_id))
+    if tg_id not in room.players and len(room.players) >= 2:
+        await websocket.close(code=4404, reason="Кімната заповнена")
+        return
+
+    async with room.lock:
+        previous_socket = room.clients.get(tg_id)
+        room.clients[tg_id] = websocket
+        if previous_socket is not None and previous_socket is not websocket:
+            await previous_socket.close(code=4001, reason="Підключено з іншого пристрою")
+        room.players.setdefault(
+            tg_id,
+            {
+                "name": player["display_name"],
+                "username": player["username"],
+                "balance": player["balance"],
+                "ready": False,
+            },
+        )
+        room.players[tg_id]["name"] = player["display_name"]
+        room.players[tg_id]["username"] = player["username"]
+        room.players[tg_id]["balance"] = get_balance(tg_id)
+        await send_game_state(room)
     try:
         while True:
             data = await websocket.receive_text()
-            if data == "__ping__":
-                await websocket.send_text("__pong__")
-                continue
-            if data == "__pong__":
-                continue
-            for client in tuple(clients):
-                if client is not websocket:
-                    try:
-                        await client.send_text(data)
-                    except RuntimeError:
-                        clients.discard(client)
+            if room.clients.get(tg_id) is websocket:
+                await handle_game_message(room, tg_id, data)
     except WebSocketDisconnect:
         pass
     finally:
-        clients.discard(websocket)
-        if not clients:
-            rooms.pop(room_id, None)
+        async with room.lock:
+            if room.clients.get(tg_id) is websocket:
+                room.clients.pop(tg_id, None)
+                if room.phase in ("waiting", "countdown"):
+                    room.players.pop(tg_id, None)
+                    if room.phase == "countdown" and len(room.players) < 2:
+                        if room.countdown_task is not None:
+                            room.countdown_task.cancel()
+                        room.countdown_task = None
+                        room.deadline = None
+                        room.phase = "waiting"
+                    await send_game_state(room)
 
 
 @app.on_event("startup")

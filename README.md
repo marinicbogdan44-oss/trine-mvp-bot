@@ -9,3 +9,9 @@ Set `ADMIN_ID` to the administrator's Telegram numeric ID. Admin endpoints requi
 - `POST /api/admin/requests` creates a deposit or withdrawal request with `tg_id`, `kind` and positive integer `amount` in UAH. `GET /api/admin/requests` lists requests and optionally filters by `status`.
 - `POST /api/admin/requests/{id}/decision` approves or rejects a pending request. Approved withdrawals debit the requested amount; 5% is counted as commission and the remainder is the payout.
 - `GET /api/admin/commission` returns the 5% rate and total commission from approved withdrawals.
+
+## Trinka table
+
+Each WebSocket room seats two Telegram users. Players mark ready before a 4-second start countdown; each round deals three cards, starts a 10-second turn timer, and charges a 2 UAH ante plus a 2 UAH opening call. WebSocket connections authenticate with signed Telegram `initData` in the first `auth` message; `__ping__`/`__pong__` heartbeat messages remain supported.
+
+Card values are numeric rank, 10 for jack/queen/king, and 11 for ace. The best hand uses the highest same-suit total or pair score; pairs score the sum of their card values (a pair of sixes scores 24), and triples score three times rank except triple sixes, worth 41. The six of spades is a wild card worth 11 and joins the player's strongest suit. After the cards are revealed, the winner receives `int(bank * 0.95)` UAH and the remainder is credited to `ADMIN_ID`.
