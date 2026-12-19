@@ -30,7 +30,30 @@ dp = Dispatcher()
 bot: Bot | None = None
 
 game_rooms: Dict[str, "GameRoom"] = {}
-PUBLIC_ROOM_IDS = {"room1", "room2", "room3", "room4", "room5", "room6"}
+ROOM_DEFINITIONS = (
+    ("piterik-heart", "Пітьорік ♥", 5, 50),
+    ("mazhorka-diamond", "Мажорка ♦", 50, 500),
+    ("dvatcunia-diamond", "Двацуня ♦", 20, 200),
+    ("piterik-spade", "Пітьорік 2 ♠", 5, 50),
+    ("chirik-spade", "Чірік ♠", 10, 100),
+    ("leska-spade", "Леська ♠", 200, 2000),
+)
+ROOM_MODES = (("trinka", "Trinka"), ("trinka-blind", "Trinka (Сліпий)"))
+MAX_ROOM_PLAYERS = 11
+PUBLIC_ROOMS = tuple(
+    {
+        "id": f"{mode_id}-{room_id}",
+        "mode": mode_id,
+        "mode_name": mode_name,
+        "name": name,
+        "min": minimum,
+        "max": maximum,
+        "max_players": MAX_ROOM_PLAYERS,
+    }
+    for mode_id, mode_name in ROOM_MODES
+    for room_id, name, minimum, maximum in ROOM_DEFINITIONS
+)
+PUBLIC_ROOM_IDS = {room["id"] for room in PUBLIC_ROOMS}
 ANTE = 2
 TURN_SECONDS = 10
 READY_SECONDS = 4
@@ -895,12 +918,16 @@ def commission_counter(
 
 
 @app.get("/api/rooms")
-async def room_counts() -> Dict[str, int]:
-    return {
-        room_id: len(room.clients) if room is not None else 0
-        for room_id in PUBLIC_ROOM_IDS
-        for room in [game_rooms.get(room_id)]
-    }
+async def room_counts() -> list[Dict[str, object]]:
+    return [
+        {
+            **room,
+            "players": len(game_rooms[room["id"]].clients)
+            if room["id"] in game_rooms
+            else 0,
+        }
+        for room in PUBLIC_ROOMS
+    ]
 
 
 @app.websocket("/ws/{room_id}")

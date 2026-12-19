@@ -23,8 +23,8 @@
     .profile-name { font-size:14px; font-weight:800; }
     .profile-id { display:block; margin-top:3px; color:var(--muted); font-size:11px; }
     main { width:min(1180px,calc(100% - 32px)); margin:22px auto 40px; }
-    .wins { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(220px,1fr); gap:12px; overflow-x:auto; padding-bottom:6px; }
-    .win-card { min-height:92px; border:1px solid var(--border); border-radius:12px; background:linear-gradient(135deg,#1b1e24,#16181d); padding:12px 14px; }
+    .wins { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding-bottom:6px; }
+    .win-card { min-height:92px; border:1px solid #293d5d; border-radius:12px; background:linear-gradient(135deg,#111d33,#0d1627); padding:12px 14px; }
     .win-head,.win-values { display:flex; justify-content:space-between; }
     .win-head { color:var(--muted); font-size:12px; }
     .win-game { color:var(--yellow); font-weight:800; }
@@ -32,21 +32,28 @@
     .win-values { margin-top:8px; color:var(--muted); font-size:12px; }
     .win-values strong { color:var(--green); font-size:16px; }
     .section-title { margin:24px 0 12px; font-size:20px; font-weight:950; letter-spacing:1px; }
-    .controls { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; }
+    .controls { display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .tabs { display:flex; gap:8px; }
-    .tab { padding:11px 18px; border:1px solid #30343e; border-radius:8px; background:#191c22; color:var(--muted); font-weight:800; }
-    .tab.active { border-color:var(--green); color:var(--green); }
-    .search { height:43px; border:1px solid #30343e; border-radius:8px; background:#181b21; color:white; padding:0 14px; outline:none; }
-    .search:focus { border-color:var(--green); }
-    .wheel { height:43px; border:0; border-radius:8px; background:var(--yellow); color:#282000; padding:0 16px; font-weight:900; }
-    .rooms { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:16px; }
-    .room-card { position:relative; min-height:190px; border:1px solid var(--border); border-radius:14px; background:linear-gradient(145deg,#1d2128,#17191e); padding:18px; overflow:hidden; }
-    .room-name { font-size:20px; font-weight:950; }
-    .players { margin-top:8px; color:var(--green); font-weight:900; }
-    .stakes { display:flex; gap:8px; margin-top:16px; }
-    .stake { border-radius:7px; background:#272b33; color:var(--muted); padding:8px 10px; font-size:13px; }
-    .stake strong { color:white; }
-    .enter { position:absolute; left:18px; right:18px; bottom:18px; height:42px; border:0; border-radius:8px; background:var(--yellow); color:#211900; font-weight:950; }
+    .tab { padding:11px 18px; border:1px solid #304463; border-radius:9px; background:#101a2b; color:#b5c3d9; font-weight:900; }
+    .tab.active { border-color:#f1c84e; color:#ffe281; box-shadow:inset 0 0 0 1px #f1c84e33; }
+    .wheel { height:43px; border:1px solid #f1c84e; border-radius:9px; background:linear-gradient(145deg,#15223a,#0d1729); color:#ffe281; padding:0 17px; font-weight:950; }
+    .rooms { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:16px; }
+    .room-card { position:relative; min-height:174px; border:1px solid #263d5e; border-radius:14px; background:linear-gradient(145deg,#111d33,#0c1525); padding:17px; overflow:hidden; box-shadow:inset 0 1px #ffffff08; }
+    .room-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .room-name { font-size:19px; font-weight:950; color:#f3f6fc; }
+    .players { margin-top:8px; color:#98b0d1; font-size:13px; font-weight:800; }
+    .stakes { display:flex; flex-wrap:wrap; gap:8px; margin-top:13px; }
+    .stake { display:flex; align-items:center; gap:6px; border:1px solid #283b57; border-radius:8px; background:#0b1423; color:#abb9cc; padding:7px 9px; font-size:12px; }
+    .stake strong { color:#f4d36a; }
+    .chip-icon { width:20px; height:20px; display:inline-grid; place-items:center; border:2px solid #f4d36a; border-radius:50%; background:radial-gradient(circle,#9b7528 0 35%,#19233a 40%); color:#fff0af; font-size:10px; font-weight:950; }
+    .enter { position:absolute; left:17px; right:17px; bottom:14px; height:39px; border:1px solid #f1c84e; border-radius:8px; background:linear-gradient(145deg,#17233a,#101a2d); color:#ffe281; font-weight:950; letter-spacing:.5px; }
+    .enter:hover { background:#25344b; box-shadow:0 0 12px #f1c84e33; }
+    .lobby-pagination { display:flex; justify-content:center; align-items:center; gap:8px; margin:20px 0 14px; }
+    .page-button { min-width:36px; height:34px; border:1px solid #283e5f; border-radius:8px; background:#101a2b; color:#b8c5d8; font-weight:900; }
+    .page-button.active { border-color:#f1c84e; color:#ffe281; }
+    .lobby-chat { display:flex; align-items:center; justify-content:space-between; border:1px solid #243855; border-radius:10px; background:#101a2b; color:#d5deeb; padding:12px 15px; }
+    .chat-online { color:#70e78f; font-size:13px; font-weight:800; }
+    .daily-winners { margin-top:18px; }
     .table-screen { display:none; min-height:calc(100vh - 82px); }
     .table-screen.active { display:block; }
     .lobby-screen.hidden { display:none; }
@@ -163,8 +170,14 @@
       .topbar { height:auto; flex-wrap:wrap; padding:12px 16px; }
       .logo { width:100%; }
       .profile { min-width:0; }
-      .controls { grid-template-columns:1fr; }
-      .rooms { grid-template-columns:1fr; }
+      .controls { flex-wrap:wrap; }
+      .tabs { flex-wrap:wrap; }
+      .rooms { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+      .room-card { min-height:184px; padding:12px; }
+      .room-name { font-size:15px; }
+      .enter { left:12px; right:12px; }
+      .wins { grid-template-columns:1fr; }
+      .lobby-chat { gap:8px; }
       .table-screen.active { min-height:100dvh; }
       .game-wrap { padding:8px 10px 0; }
       .game-toolbar { margin-bottom:7px; }
@@ -205,23 +218,30 @@
   </header>
 
   <main id="lobby" class="lobby-screen">
-    <div class="wins">
-      <article class="win-card"><div class="win-head"><span class="win-game">Trinka</span><span>x3.12</span></div><div class="win-nick">Артем</div><div class="win-values"><span>Поставив<br><strong>18 ₴</strong></span><span>Виграв<br><strong>56.16 ₴</strong></span><small>2 хв тому</small></div></article>
-      <article class="win-card"><div class="win-head"><span class="win-game">Trinka</span><span>x2.40</span></div><div class="win-nick">Mila</div><div class="win-values"><span>Поставив<br><strong>25 ₴</strong></span><span>Виграв<br><strong>60 ₴</strong></span><small>5 хв тому</small></div></article>
-      <article class="win-card"><div class="win-head"><span class="win-game">Blackjack</span><span>x1.95</span></div><div class="win-nick">Павло</div><div class="win-values"><span>Поставив<br><strong>40 ₴</strong></span><span>Виграв<br><strong>78 ₴</strong></span><small>8 хв тому</small></div></article>
-      <article class="win-card"><div class="win-head"><span class="win-game">Trinka</span><span>x4.08</span></div><div class="win-nick">Kira</div><div class="win-values"><span>Поставив<br><strong>12 ₴</strong></span><span>Виграв<br><strong>48.96 ₴</strong></span><small>11 хв тому</small></div></article>
-    </div>
-
     <h1 class="section-title">ПУБЛІЧНІ КІМНАТИ</h1>
     <div class="controls">
       <div class="tabs">
-        <button class="tab active" data-game="Trinka" type="button">Trinka</button>
-        <button class="tab" data-game="Blackjack" type="button">Blackjack</button>
+        <button class="tab active" data-mode="trinka" type="button">Trinka</button>
+        <button class="tab" data-mode="trinka-blind" type="button">Trinka (Сліпий)</button>
       </div>
-      <input class="search" id="roomSearch" placeholder="Назва кімнати">
-      <button class="wheel" id="spinWheel" type="button">Крутити колесо</button>
+      <button class="wheel" id="spinWheel" type="button">◉ Колесо</button>
     </div>
     <div class="rooms" id="rooms"></div>
+    <nav class="lobby-pagination" aria-label="Сторінки кімнат">
+      <button class="page-button" id="previousPage" type="button" aria-label="Попередня сторінка">&lt;</button>
+      <button class="page-button active" data-page="1" type="button">1</button>
+      <button class="page-button" data-page="2" type="button">2</button>
+      <button class="page-button" id="nextPage" type="button" aria-label="Наступна сторінка">&gt;</button>
+    </nav>
+    <div class="lobby-chat"><strong>Чат</strong><span class="chat-online"><span id="lobbyOnline">0</span> онлайн</span></div>
+    <section class="daily-winners">
+      <h2 class="section-title">ТОП ПЕРЕМОЖЦІВ ЗА ДЕНЬ</h2>
+      <div class="wins">
+        <article class="win-card"><div class="win-head"><span class="win-game">Trinka</span><span>x3.12</span></div><div class="win-nick">Артем</div><div class="win-values"><span>Поставив<br><strong>18 ₴</strong></span><span>Виграв<br><strong>56 ₴</strong></span><small>Сьогодні</small></div></article>
+        <article class="win-card"><div class="win-head"><span class="win-game">Trinka</span><span>x2.40</span></div><div class="win-nick">Mila</div><div class="win-values"><span>Поставила<br><strong>25 ₴</strong></span><span>Виграла<br><strong>60 ₴</strong></span><small>Сьогодні</small></div></article>
+        <article class="win-card"><div class="win-head"><span class="win-game">Trinka</span><span>x4.08</span></div><div class="win-nick">Kira</div><div class="win-values"><span>Поставила<br><strong>12 ₴</strong></span><span>Виграла<br><strong>49 ₴</strong></span><small>Сьогодні</small></div></article>
+      </div>
+    </section>
   </main>
 
   <main id="tableScreen" class="table-screen">
@@ -327,16 +347,29 @@
         document.getElementById('avatar').textContent = '';
       }
     }
-    const publicRooms = [
-      {id:'room1',name:'Пітьорік 2',game:'Trinka',min:5,max:50},
-      {id:'room2',name:'Пітьорік',game:'Trinka',min:5,max:50},
-      {id:'room3',name:'Класичний 1',game:'Blackjack',min:10,max:100},
-      {id:'room4',name:'Blackjack VIP',game:'Blackjack',min:25,max:250},
-      {id:'room5',name:'Швидкий Trinka',game:'Trinka',min:2,max:20},
-      {id:'room6',name:'Новачки',game:'Trinka',min:1,max:10}
+    const roomDefinitions = [
+      {slug:'piterik-heart',name:'Пітьорік ♥',min:5,max:50},
+      {slug:'mazhorka-diamond',name:'Мажорка ♦',min:50,max:500},
+      {slug:'dvatcunia-diamond',name:'Двацуня ♦',min:20,max:200},
+      {slug:'piterik-spade',name:'Пітьорік 2 ♠',min:5,max:50},
+      {slug:'chirik-spade',name:'Чірік ♠',min:10,max:100},
+      {slug:'leska-spade',name:'Леська ♠',min:200,max:2000}
     ];
+    const modes = [
+      {id:'trinka'},
+      {id:'trinka-blind'}
+    ];
+    const publicRooms = modes.flatMap(mode => roomDefinitions.map(room => ({
+      id:`${mode.id}-${room.slug}`,
+      mode:mode.id,
+      name:room.name,
+      min:room.min,
+      max:room.max,
+      max_players:11
+    })));
 
-    let selectedGame = 'Trinka';
+    let selectedMode = 'trinka';
+    let currentPage = 1;
     let activeRoom = null;
     let ws = null;
     let reconnectTimer = null;
@@ -713,15 +746,19 @@
     }
 
     function renderRooms() {
-      const query = document.getElementById('roomSearch').value.trim().toLowerCase();
       roomGrid.innerHTML = '';
-      publicRooms.filter(room => room.game === selectedGame && room.name.toLowerCase().includes(query)).forEach(room => {
+      const visibleRooms = publicRooms.filter(room => room.mode === selectedMode);
+      visibleRooms.slice((currentPage - 1) * 3, currentPage * 3).forEach(room => {
         const card = document.createElement('article');
         card.className = 'room-card';
-        card.innerHTML = `<div class="room-name"></div><div class="players" data-room="${room.id}">--/2 гравці</div><div class="stakes"><div class="stake">min: <strong>${room.min} ₴</strong></div><div class="stake">max: <strong>${room.max} ₴</strong></div></div><button class="enter" type="button">УВІЙТИ</button>`;
+        card.innerHTML = `<div class="room-head"><div class="room-name"></div></div><div class="players" data-room="${room.id}">0/${room.max_players} гравців</div><div class="stakes"><div class="stake"><span class="chip-icon">₴</span> min: <strong>${room.min} ₴</strong></div><div class="stake"><span class="chip-icon">₴</span> max: <strong>${room.max} ₴</strong></div></div><button class="enter" type="button">УВІЙТИ</button>`;
         card.querySelector('.room-name').textContent = room.name;
         card.querySelector('.enter').addEventListener('click', () => enterRoom(room));
         roomGrid.appendChild(card);
+      });
+      document.querySelectorAll('.page-button[data-page]').forEach(button => {
+        button.classList.toggle('active', Number(button.dataset.page) === currentPage);
+        button.setAttribute('aria-current', Number(button.dataset.page) === currentPage ? 'page' : 'false');
       });
     }
 
@@ -729,10 +766,13 @@
       try {
         const response = await fetch('/api/rooms');
         if (!response.ok) return;
-        const counts = await response.json();
+        const rooms = await response.json();
+        const counts = new Map(rooms.map(room => [room.id, room.players]));
+        const online = rooms.reduce((total, room) => total + room.players, 0);
+        document.getElementById('lobbyOnline').textContent = online;
         document.querySelectorAll('[data-room]').forEach(element => {
-          const count = counts[element.dataset.room] ?? 0;
-          element.textContent = `${count}/2 гравців`;
+          const count = counts.get(element.dataset.room) ?? 0;
+          element.textContent = `${count}/11 гравців`;
         });
       } catch (_) {}
     }
@@ -740,11 +780,26 @@
     document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach(item => item.classList.remove('active'));
       tab.classList.add('active');
-      selectedGame = tab.dataset.game;
+      selectedMode = tab.dataset.mode;
+      currentPage = 1;
       renderRooms();
       refreshPlayers();
     }));
-    document.getElementById('roomSearch').addEventListener('input',renderRooms);
+    document.querySelectorAll('.page-button[data-page]').forEach(button => button.addEventListener('click', () => {
+      currentPage = Number(button.dataset.page);
+      renderRooms();
+      refreshPlayers();
+    }));
+    document.getElementById('previousPage').addEventListener('click', () => {
+      currentPage = currentPage === 1 ? 2 : 1;
+      renderRooms();
+      refreshPlayers();
+    });
+    document.getElementById('nextPage').addEventListener('click', () => {
+      currentPage = currentPage === 1 ? 2 : 1;
+      renderRooms();
+      refreshPlayers();
+    });
     document.getElementById('leaveRoom').addEventListener('click',leaveRoom);
     document.getElementById('profileButton').addEventListener('click',openProfile);
     document.getElementById('gameBalanceButton').addEventListener('click',openProfile);
@@ -793,7 +848,7 @@
       sendGameMessage({type:'action',action:button.dataset.action});
     }));
     document.getElementById('spinWheel').addEventListener('click',() => {
-      const visible = publicRooms.filter(room => room.game === selectedGame);
+      const visible = publicRooms.filter(room => room.mode === selectedMode);
       if (visible.length) enterRoom(visible[Math.floor(Math.random()*visible.length)]);
     });
 
