@@ -20,6 +20,7 @@
     .profile { display:flex; align-items:center; gap:9px; min-width:150px; }
     .avatar { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(135deg,var(--yellow),#a78bfa); color:#181818; font-weight:900; }
     .profile-name { font-size:14px; font-weight:800; }
+    .profile-id { display:block; margin-top:3px; color:var(--muted); font-size:11px; }
     main { width:min(1180px,calc(100% - 32px)); margin:22px auto 40px; }
     .wins { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(220px,1fr); gap:12px; overflow-x:auto; padding-bottom:6px; }
     .win-card { min-height:92px; border:1px solid var(--border); border-radius:12px; background:linear-gradient(135deg,#1b1e24,#16181d); padding:12px 14px; }
@@ -71,11 +72,11 @@
 <body>
   <header class="topbar">
     <div class="logo">TRINE <span>ONLINE</span></div>
-    <div class="balance">Баланс: <strong>89 ₴</strong></div>
+    <div class="balance">Баланс: <strong id="balance">0 ₴</strong></div>
     <button class="deposit" type="button">Поповнити</button>
     <div class="profile">
       <div class="avatar" id="avatar">T</div>
-      <div class="profile-name" id="profileName">Гравець</div>
+      <div class="profile-name"><span id="profileName">Гравець</span><small class="profile-id" id="profileId"></small></div>
     </div>
   </header>
 
@@ -125,6 +126,20 @@
         document.getElementById('avatar').style.background = `url("${telegramUser.photo_url}") center/cover`;
         document.getElementById('avatar').textContent = '';
       }
+    }
+    if (tg?.initData) {
+      fetch('/api/profile', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({init_data: tg.initData})
+      }).then(response => {
+        if (!response.ok) throw new Error('Не вдалося завантажити профіль');
+        return response.json();
+      }).then(profile => {
+        document.getElementById('profileName').textContent = profile.display_name;
+        document.getElementById('profileId').textContent = `#${profile.id}`;
+        document.getElementById('balance').textContent = `${profile.balance} ₴`;
+      }).catch(error => console.error(error));
     }
 
     const publicRooms = [
