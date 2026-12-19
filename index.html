@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trine MVP</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0b4f32; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 12px; }
+    .box { background: rgba(0,0,0,0.28); padding: 20px; border-radius: 14px; width: 90%; max-width: 420px; }
+    input, button { width: 100%; padding: 10px; margin-top: 8px; border-radius: 8px; border: none; font-size: 16px; box-sizing: border-box; }
+    button { background: #22c55e; color: #052e16; font-weight: 700; cursor: pointer; }
+    #log { font-size: 13px; max-height: 160px; overflow: auto; white-space: pre-wrap; margin-top: 10px; opacity: 0.9; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Trine MVP — Стіл</h2>
+    <input id="room" value="room1" placeholder="ID кімнати" />
+    <button onclick="connectRoom()">Підключитись до столу</button>
+    <input id="msg" placeholder="Хід або повідомлення..." />
+    <button onclick="sendMsg()">Надіслати</button>
+    <div id="log"></div>
+  </div>
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) tg.ready();
+    let ws = null;
+    const log = (t) => { const el = document.getElementById('log'); el.textContent += t + '\n'; };
+    function connectRoom() {
+      const room = document.getElementById('room').value.trim() || 'room1';
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(room)}`);
+      ws.onopen = () => log('Підключено до кімнати: ' + room);
+      ws.onmessage = (e) => log('Гравець: ' + e.data);
+      ws.onclose = () => log('Зʼєднання закрито');
+    }
+    function sendMsg() {
+      const inp = document.getElementById('msg');
+      if (ws && ws.readyState === 1 && inp.value.trim()) {
+        ws.send(inp.value.trim());
+        log('Ви: ' + inp.value.trim());
+        inp.value = '';
+      }
+    }
+  </script>
+</body>
+</html>
