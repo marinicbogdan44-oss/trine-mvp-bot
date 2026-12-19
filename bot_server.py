@@ -17,6 +17,7 @@ dp = Dispatcher()
 bot: Bot | None = None
 
 rooms: Dict[str, Set[WebSocket]] = {}
+PUBLIC_ROOM_IDS = {"room1", "room2", "room3", "room4", "room5", "room6"}
 
 
 @dp.message(CommandStart())
@@ -41,6 +42,15 @@ async def index() -> HTMLResponse:
     return HTMLResponse(html_path.read_text(encoding="utf-8"))
 
 
+@app.get("/api/rooms")
+async def room_counts() -> Dict[str, int]:
+    return {
+        room_id: len(clients)
+        for room_id in PUBLIC_ROOM_IDS
+        for clients in [rooms.get(room_id, set())]
+    }
+
+
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str) -> None:
     await websocket.accept()
@@ -56,8 +66,13 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str) -> None:
                 continue
             for client in tuple(clients):
                 if client is not websocket:
-                    await client.send_text(data)
+                    try:
+                        await client.send_text(data)
+                    except RuntimeError:
+                        clients.discard(client)
     except WebSocketDisconnect:
+        pass
+    finally:
         clients.discard(websocket)
         if not clients:
             rooms.pop(room_id, None)

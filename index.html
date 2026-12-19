@@ -3,32 +3,179 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trine MVP</title>
+  <title>Trine MVP — TRINE ONLINE</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    body { margin: 0; font-family: system-ui, sans-serif; background: #0b4f32; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 12px; }
-    .box { background: rgba(0,0,0,0.28); padding: 20px; border-radius: 14px; width: 90%; max-width: 420px; }
-    input, button { width: 100%; padding: 10px; margin-top: 8px; border-radius: 8px; border: none; font-size: 16px; box-sizing: border-box; }
-    button { background: #22c55e; color: #052e16; font-weight: 700; cursor: pointer; }
-    #log { font-size: 13px; max-height: 160px; overflow: auto; white-space: pre-wrap; margin-top: 10px; opacity: 0.9; }
+    :root {
+      --bg: #0f1115;
+      --panel: #171a20;
+      --panel-2: #1d2027;
+      --green: #2ee66b;
+      --yellow: #ffc928;
+      --text: #f7f8fa;
+      --muted: #a6aab3;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: Inter, system-ui, -apple-system, sans-serif; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .topbar { height: 82px; display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid #252932; background: #13161b; }
+    .logo { margin-right: auto; font-size: 22px; font-weight: 900; letter-spacing: 1.5px; }
+    .logo span { color: var(--green); }
+    .balance { color: var(--muted); font-weight: 700; }
+    .balance strong { color: var(--yellow); }
+    .deposit { border: 0; border-radius: 8px; background: var(--green); color: #0a2b15; font-weight: 900; padding: 11px 16px; }
+    .profile { display: flex; align-items: center; gap: 9px; min-width: 150px; }
+    .avatar { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #ffc928, #a78bfa); color: #181818; font-weight: 900; }
+    .profile-name { font-size: 14px; font-weight: 800; }
+    main { width: min(1180px, calc(100% - 32px)); margin: 22px auto 40px; }
+    .wins { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+    .win-card { min-height: 92px; border: 1px solid #262b35; border-radius: 12px; background: linear-gradient(135deg, #1b1e24, #16181d); padding: 12px 14px; }
+    .win-head { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+    .win-game { color: var(--yellow); font-weight: 800; }
+    .win-nick { margin-top: 9px; font-weight: 900; }
+    .win-values { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); }
+    .win-values strong { color: var(--green); font-size: 16px; }
+    .section-title { margin: 24px 0 12px; font-size: 20px; font-weight: 950; letter-spacing: 1px; }
+    .controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; }
+    .tabs { display: flex; gap: 8px; }
+    .tab { padding: 11px 18px; border: 1px solid #30343e; border-radius: 8px; background: #191c22; color: var(--muted); font-weight: 800; }
+    .tab.active { border-color: var(--green); color: var(--green); box-shadow: 0 0 14px rgba(46,230,107,.12); }
+    .search { height: 43px; border: 1px solid #30343e; border-radius: 8px; background: #181b21; color: white; padding: 0 14px; outline: none; }
+    .search:focus { border-color: var(--green); }
+    .wheel { height: 43px; border: 0; border-radius: 8px; background: var(--yellow); color: #282000; padding: 0 16px; font-weight: 900; }
+    .rooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+    .room-card { position: relative; min-height: 190px; border: 1px solid #292d36; border-radius: 14px; background: linear-gradient(145deg, #1d2128, #17191e); padding: 18px; overflow: hidden; }
+    .room-card::after { content: ""; position: absolute; right: -38px; bottom: -55px; width: 150px; height: 150px; border-radius: 50%; background: rgba(46,230,107,.05); }
+    .room-name { font-size: 20px; font-weight: 950; }
+    .players { margin-top: 8px; color: var(--green); font-weight: 900; }
+    .stakes { display: flex; gap: 8px; margin-top: 16px; }
+    .stake { border-radius: 7px; background: #272b33; color: var(--muted); padding: 8px 10px; font-size: 13px; }
+    .stake strong { color: white; }
+    .enter { position: absolute; left: 18px; right: 18px; bottom: 18px; z-index: 1; height: 42px; border: 0; border-radius: 8px; background: var(--yellow); color: #211900; font-weight: 950; }
+    .enter:hover, .wheel:hover, .deposit:hover { filter: brightness(1.08); }
+    .table-screen { display: none; min-height: calc(100vh - 82px); }
+    .table-screen.active { display: block; }
+    .lobby-screen.hidden { display: none; }
+    .table-wrap { width: min(900px, calc(100% - 32px)); margin: 24px auto; }
+    .table-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .table-title { font-size: 22px; font-weight: 950; }
+    .leave { border: 1px solid #5a1d23; border-radius: 8px; background: #35171b; color: #ff8b91; padding: 10px 14px; font-weight: 800; }
+    .felt { min-height: 230px; border: 1px solid #314a39; border-radius: 22px; background: radial-gradient(circle at center, #1f4a32, #123722 70%, #0b2b1c); display: grid; place-items: center; color: #aee8c4; text-align: center; }
+    .chat-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 14px; }
+    .chat-row input { height: 46px; border: 1px solid #30343e; border-radius: 8px; background: #181b21; color: white; padding: 0 14px; }
+    .chat-row button { border: 0; border-radius: 8px; background: var(--green); color: #092213; padding: 0 18px; font-weight: 900; }
+    #gameLog { min-height: 120px; max-height: 220px; overflow: auto; margin-top: 12px; border: 1px solid #292d36; border-radius: 10px; background: #16191e; padding: 12px; white-space: pre-wrap; font-size: 14px; }
+    .banner { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 30px); opacity: 0; z-index: 20; max-width: calc(100% - 32px); border: 1px solid #7f1d1d; border-radius: 10px; background: #8f1d24; color: white; padding: 14px 18px; font-weight: 900; transition: .25s ease; }
+    .banner.show { transform: translate(-50%, 0); opacity: 1; }
+    @media (max-width: 760px) {
+      .topbar { height: auto; flex-wrap: wrap; padding: 12px 16px; }
+      .logo { width: 100%; }
+      .profile { min-width: 0; }
+      .controls { grid-template-columns: 1fr; }
+      .tabs { order: 0; }
+      .search { order: 1; }
+      .wheel { order: 2; }
+      .rooms { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h2>Trine MVP — Стіл</h2>
-    <input id="room" value="room1" placeholder="ID кімнати" />
-    <button onclick="connectRoom()">Підключитись до столу</button>
-    <input id="msg" placeholder="Хід або повідомлення..." />
-    <button onclick="sendMsg()">Надіслати</button>
-    <div id="log"></div>
-  </div>
+  <header class="topbar">
+    <div class="logo">TRINE <span>ONLINE</span></div>
+    <div class="balance">Баланс: <strong id="balance">89 ₴</strong></div>
+    <button class="deposit" type="button">Поповнити</button>
+    <div class="profile">
+      <div class="avatar" id="avatar">T</div>
+      <div class="profile-name" id="profileName">Гравець</div>
+    </div>
+  </header>
+
+  <main id="lobby" class="lobby-screen">
+    <div class="wins" id="wins">
+      <div class="win-card"><div class="win-head"><span class="win-game">Trinka</span><span>x3.12</span></div><div class="win-nick">Артем</div><div class="win-values"><span>Поставив<br><strong>18 ₴</strong></span><span>Виграв<br><strong>56.16 ₴</strong></span><small>2 хв тому</small></div></div>
+      <div class="win-card"><div class="win-head"><span class="win-game">Trinka</span><span>x2.40</span></div><div class="win-nick">Mila</div><div class="win-values"><span>Поставив<br><strong>25 ₴</strong></span><span>Виграв<br><strong>60 ₴</strong></span><small>5 хв тому</small></div></div>
+      <div class="win-card"><div class="win-head"><span class="win-game">Blackjack</span><span>x1.95</span></div><div class="win-nick">Павло</div><div class="win-values"><span>Поставив<br><strong>40 ₴</strong></span><span>Виграв<br><strong>78 ₴</strong></span><small>8 хв тому</small></div></div>
+      <div class="win-card"><div class="win-head"><span class="win-game">Trinka</span><span>x4.08</span></div><div class="win-nick">Kira</div><div class="win-values"><span>Поставив<br><strong>12 ₴</strong></span><span>Виграв<br><strong>48.96 ₴</strong></span><small>11 хв тому</small></div></div>
+    </div>
+
+    <h1 class="section-title">ПУБЛІЧНІ КІМНАТИ</h1>
+    <div class="controls">
+      <div class="tabs">
+        <button class="tab active" data-game="Trinka" type="button">Trinka</button>
+        <button class="tab" data-game="Blackjack" type="button">Blackjack</button>
+      </div>
+      <input class="search" id="roomSearch" placeholder="Назва кімнати" />
+      <button class="wheel" id="spinWheel" type="button">Крутити колесо</button>
+    </div>
+    <div class="rooms" id="rooms"></div>
+  </main>
+
+  <main id="tableScreen" class="table-screen">
+    <div class="table-wrap">
+      <div class="table-head">
+        <div class="table-title" id="tableTitle">Кімната</div>
+        <button class="leave" id="leaveRoom" type="button">Вийти з кімнати</button>
+      </div>
+      <div class="felt"><div><strong id="feltName">TRINE</strong><br><span id="feltPlayers">Очікування гравців</span></div></div>
+      <div class="chat-row">
+        <input id="moveInput" placeholder="Хід або повідомлення..." />
+        <button id="sendMove" type="button">Надіслати</button>
+      </div>
+      <div id="gameLog"></div>
+    </div>
+  </main>
+
+  <div class="banner" id="banner">Ви вже приєднані до іншої кімнати. Вийдіть спочатку з поточної</div>
+
   <script>
     const tg = window.Telegram?.WebApp;
     if (tg) tg.ready();
+    const telegramUser = tg?.initDataUnsafe?.user;
+    if (telegramUser) {
+      const name = [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ');
+      document.getElementById('profileName').textContent = name || telegramUser.username || 'Гравець';
+      document.getElementById('avatar').textContent = (name || telegramUser.username || 'T').charAt(0).toUpper
+Case();
+      if (telegramUser.photo_url) {
+        document.getElementById('avatar').style.background = `url("${telegramUser.photo_url}") center/cover`;
+        document.getElementById('avatar').textContent = '';
+      }
+    }
+
+    const publicRooms = [
+      { id: 'room1', name: 'Пітьорік 2', game: 'Trinka', min: 5, max: 50 },
+      { id: 'room2', name: 'Пітьорік', game: 'Trinka', min: 5, max: 50 },
+      { id: 'room3', name: 'Класичний 1', game: 'Blackjack', min: 10, max: 100 },
+      { id: 'room4', name: 'Blackjack VIP', game: 'Blackjack', min: 25, max: 250 },
+      { id: 'room5', name: 'Швидкий Trinka', game: 'Trinka', min: 2, max: 20 },
+      { id: 'room6', name: 'Новачки', game: 'Trinka', min: 1, max: 10 }
+    ];
+
+    let selectedGame = 'Trinka';
+    let activeRoom = null;
+    let activeRoomName = '';
     let ws = null;
     let reconnectTimer = null;
     let heartbeatTimer = null;
-    const log = (t) => { const el = document.getElementById('log'); el.textContent += t + '\n'; };
+    let intentionalClose = false;
+
+    const lobby = document.getElementById('lobby');
+    const tableScreen = document.getElementById('tableScreen');
+    const roomGrid = document.getElementById('rooms');
+    const banner = document.getElementById('banner');
+    const gameLog = document.getElementById('gameLog');
+
+    function log(message) {
+      gameLog.textContent += message + '\n';
+      gameLog.scrollTop = gameLog.scrollHeight;
+    }
+
+    function showBanner() {
+      banner.classList.add('show');
+      setTimeout(() => banner.classList.remove('show'), 4000);
+    }
 
     function stopHeartbeat() {
       if (heartbeatTimer !== null) {
@@ -37,29 +184,34 @@
       }
     }
 
-    function connectRoom() {
-      const room = document.getElementById('room').value.trim() || 'room1';
+    function openTable(room) {
+      activeRoom = room.id;
+      activeRoomName = room.name;
+      lobby.classList.add('hidden');
+      tableScreen.classList.add('active');
+      document.getElementById('tableTitle').textContent = `${room.name} — ${room.game}`;
+      document.getElementById('feltName').textContent = room.name;
+      gameLog.textContent = '';
+      intentionalClose = false;
+      connectRoom(room);
+    }
+
+    function connectRoom(room) {
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
       stopHeartbeat();
-      const previousSocket = ws;
-      ws = null;
-      if (previousSocket) previousSocket.close();
-      openRoomSocket(room);
-    }
-
-    function openRoomSocket(room) {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(room)}`);
+      const socket = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(room.id)}`);
       let lastPongAt = Date.now();
       ws = socket;
 
       socket.onopen = () => {
         if (ws !== socket) return;
         lastPongAt = Date.now();
-        log('Підключено до кімнати: ' + room);
+        log(`Підключено до кімнати: ${room.name}`);
+        refreshPlayers();
         heartbeatTimer = setInterval(() => {
           if (ws !== socket) return;
           if (Date.now() - lastPongAt > 45000) {
@@ -85,22 +237,113 @@
         if (ws !== socket) return;
         ws = null;
         stopHeartbeat();
-        log('Зʼєднання втрачено; повторне підключення…');
-        reconnectTimer = setTimeout(() => {
-          reconnectTimer = null;
-          openRoomSocket(room);
-        }, 2000);
+        if (!intentionalClose && activeRoom) {
+          log('Зʼєднання втрачено; повторне підключення…');
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            if (activeRoom) connectRoom(room);
+          }, 2000);
+        }
       };
     }
 
-    function sendMsg() {
-      const inp = document.getElementById('msg');
-      if (ws && ws.readyState === WebSocket.OPEN && inp.value.trim()) {
-        ws.send(inp.value.trim());
-        log('Ви: ' + inp.value.trim());
-        inp.value = '';
+    function enterRoom(room) {
+      if (activeRoom) {
+        if (activeRoom === room.id) {
+          lobby.classList.add('hidden');
+          tableScreen.classList.add('active');
+        } else {
+          showBanner();
+        }
+        return;
       }
+      openTable(room);
     }
+
+    function leaveRoom() {
+      intentionalClose = true;
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      stopHeartbeat();
+      if (ws) ws.close();
+      ws = null;
+      activeRoom = null;
+      activeRoomName = '';
+      tableScreen.classList.remove('active');
+      lobby.classList.remove('hidden');
+      refreshPlayers();
+    }
+
+    function renderRooms() {
+      const query = document.getElementById('roomSearch').value.trim().toLowerCase();
+      roomGrid.innerHTML = '';
+      publicRooms
+        .filter(room => room.game === selectedGame && room.name.toLowerCase().includes(query))
+        .forEach(room => {
+          const card = document.createElement('article');
+          card.className = 'room-card';
+          card.innerHTML = `
+            <div class="room-name"></div>
+            <div class="players" data-room="${room.id}">--/11 гравців</div>
+            <div class="stakes">
+              <div class="stake">min: <strong>${room.min} ₴</strong></div>
+              <div class="stake">max: <strong>${room.max} ₴</strong></div>
+            </div>
+            <button class="enter" type="button">УВІЙТИ</button>`;
+          card.querySelector('.room-name').textContent = room.name;
+          card.querySelector('.enter').addEventListener('click', () => enterRoom(room));
+          roomGrid.appendChild(card);
+        });
+    }
+
+    async function refreshPlayers() {
+      try {
+        const response = await fetch('/api/rooms');
+        if (!response.ok) return;
+        const counts = await response.json();
+        document.querySelectorAll('[data-room]').forEach(element => {
+          const count = counts[element.dataset.room] ?? 0;
+          element.textContent = `${count}/11 гравців`;
+        });
+        if (activeRoom) {
+          document.getElementById('feltPlayers').textContent = `${counts[activeRoom] ?? 0}/11 гравців за столом`;
+        }
+      } catch (_) {}
+    }
+
+    document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(item => item.classList.remove('active'));
+      tab.classList.add('active');
+      selectedGame = tab.dataset.game;
+      renderRooms();
+      refreshPlayers();
+    }));
+    document.getElementById('roomSearch').addEventListener('input', renderRooms);
+    document.getElementById('leaveRoom').addEventListener('click', leaveRoom);
+    document.getElementById('sendMove').addEventListener('click', () => {
+      const input = document.getElementById('moveInput');
+      const message = input.value.trim();
+      if (ws && ws.readyState === WebSocket.OPEN && message) {
+        ws.send(message);
+        log('Ви: ' + message);
+        input.value = '';
+      }
+    });
+    document.getElementById('moveInput').addEventListener('keydown', event => {
+      if (event.key === 'Enter') document.getElementById('sendMove').click();
+    });
+    document.getElementById('spinWheel').addEventListener('click', () => {
+      const visible = publicRooms.filter(room => room.game === selectedGame);
+      if (!visible.length) return;
+      const room = visible[Math.floor(Math.random() * visible.length)];
+      enterRoom(room);
+    });
+
+    renderRooms();
+    refreshPlayers();
+    setInterval(refreshPlayers, 5000);
   </script>
 </body>
 </html>
