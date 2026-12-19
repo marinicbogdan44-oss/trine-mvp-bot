@@ -18,6 +18,7 @@
     .balance strong { color:var(--yellow); }
     .deposit { border:0; border-radius:8px; background:var(--green); color:#092213; font-weight:900; padding:11px 16px; }
     .profile { display:flex; align-items:center; gap:9px; min-width:150px; }
+    .profile-button { border:0; background:transparent; color:inherit; padding:0; text-align:left; }
     .avatar { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(135deg,var(--yellow),#a78bfa); color:#181818; font-weight:900; }
     .profile-name { font-size:14px; font-weight:800; }
     .profile-id { display:block; margin-top:3px; color:var(--muted); font-size:11px; }
@@ -60,12 +61,33 @@
     #gameLog { min-height:120px; max-height:220px; overflow:auto; margin-top:12px; border:1px solid var(--border); border-radius:10px; background:#16191e; padding:12px; white-space:pre-wrap; font-size:14px; }
     .banner { position:fixed; left:50%; bottom:20px; transform:translate(-50%,30px); opacity:0; z-index:20; max-width:calc(100% - 32px); border:1px solid #7f1d1d; border-radius:10px; background:#8f1d24; color:white; padding:14px 18px; font-weight:900; transition:.25s ease; }
     .banner.show { transform:translate(-50%,0); opacity:1; }
+    .modal-backdrop { position:fixed; inset:0; z-index:30; display:grid; place-items:center; overflow-y:auto; background:rgba(3,7,13,.78); padding:20px; }
+    .modal-backdrop[hidden] { display:none; }
+    .modal { width:min(440px,100%); max-height:min(90vh,760px); overflow:auto; border:1px solid #554827; border-radius:18px; background:linear-gradient(145deg,#1d222b,#12161d); box-shadow:0 18px 60px #000b; padding:20px; }
+    .modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+    .modal-title { margin:0; font-size:19px; font-weight:950; }
+    .modal-close { width:36px; height:36px; border:1px solid #393e49; border-radius:50%; background:#171b22; color:white; font-size:22px; }
+    .modal-profile { display:grid; gap:8px; border:1px solid var(--border); border-radius:12px; background:#141820; padding:14px; }
+    .modal-profile strong { color:var(--yellow); }
+    .history-title { margin:18px 0 8px; color:#f0d477; font-size:13px; font-weight:900; letter-spacing:1px; }
+    .history-list { display:grid; gap:8px; }
+    .history-item { display:flex; align-items:center; justify-content:space-between; gap:8px; border:1px solid var(--border); border-radius:10px; background:#141820; padding:10px 12px; font-size:13px; }
+    .history-item small { display:block; margin-top:3px; color:var(--muted); }
+    .history-status { color:#f3d16c; font-weight:800; }
+    .modal-status { min-height:20px; margin:10px 0; color:#f0d477; font-size:13px; line-height:1.4; }
+    .modal-status.error { color:#ff989e; }
+    .topup-form { display:grid; gap:12px; }
+    .topup-form label { color:var(--muted); font-size:13px; font-weight:800; }
+    .topup-form select { width:100%; height:46px; margin-top:6px; border:1px solid #3b414d; border-radius:9px; background:#11151c; color:white; padding:0 12px; }
+    .modal-primary { min-height:46px; border:0; border-radius:9px; background:var(--green); color:#092213; font-weight:950; }
+    .modal-primary:disabled { opacity:.55; cursor:wait; }
     .table-screen.active { display:flex; flex-direction:column; min-height:100dvh; }
     .game-active > .topbar { display:none; }
     .game-active #tableScreen { width:100%; margin:0 auto; }
     .game-wrap { width:min(900px,100%); flex:1; display:flex; flex-direction:column; margin:0 auto; padding:12px 16px 0; }
     .game-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 10px; }
     .game-chip { min-width:105px; border:1px solid #826e35; border-radius:28px; background:linear-gradient(145deg,#29251a,#171711); color:#f7d976; padding:9px 14px; font-size:12px; font-weight:800; text-align:center; }
+    .game-chip.profile-open { cursor:pointer; }
     .game-chip strong { display:block; color:#fff1b7; font-size:17px; }
     .game-chip.status { flex:1; max-width:220px; text-align:left; }
     .game-chip.status span { display:block; color:#eee0b0; font-size:11px; font-weight:600; }
@@ -176,10 +198,10 @@
     <div class="logo">TRINE <span>ONLINE</span></div>
     <div class="balance">Баланс: <strong id="balance">0 ₴</strong></div>
     <button class="deposit" type="button">Поповнити</button>
-    <div class="profile">
+    <button class="profile profile-button" id="profileButton" type="button" aria-label="Відкрити профіль">
       <div class="avatar" id="avatar">T</div>
       <div class="profile-name"><span id="profileName">Гравець</span><small class="profile-id" id="profileId"></small></div>
-    </div>
+    </button>
   </header>
 
   <main id="lobby" class="lobby-screen">
@@ -209,7 +231,9 @@
         <button class="leave" id="leaveRoom" type="button">Вийти з кімнати</button>
       </div>
       <div class="game-toolbar">
-        <div class="game-chip">БАЛАНС<strong id="gameBalance">0 ₴</strong></div>
+        <button class="game-chip profile-open" id="gameBalanceButton" type="button" aria-label="Відкрити профіль">
+          БАЛАНС<strong id="gameBalance">0 ₴</strong>
+        </button>
         <div class="game-chip status" id="gamePhase">Очікуємо гравців<span id="gamePhaseDetail">Натисни «Готовий»</span></div>
       </div>
       <div class="felt" id="gameFelt">
@@ -258,6 +282,37 @@
   </main>
 
   <div class="banner" id="banner">Ви вже приєднані до іншої кімнати. Вийдіть спочатку з поточної</div>
+  <div class="modal-backdrop" id="profileModal" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="modal-head"><h2 class="modal-title" id="profileModalTitle">Профіль</h2><button class="modal-close" type="button" data-close-modal="profileModal" aria-label="Закрити">×</button></div>
+      <div class="modal-profile">
+        <div>ID: <strong id="modalProfileId">—</strong></div>
+        <div>Ім'я: <strong id="modalProfileName">—</strong></div>
+        <div>Баланс: <strong id="modalProfileBalance">—</strong></div>
+      </div>
+      <div class="modal-status" id="profileStatus" role="status"></div>
+      <h3 class="history-title">ІСТОРІЯ ЗАЯВОК</h3>
+      <div class="history-list" id="profileHistory"></div>
+    </section>
+  </div>
+  <div class="modal-backdrop" id="topupModal" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="topupModalTitle">
+      <div class="modal-head"><h2 class="modal-title" id="topupModalTitle">Поповнення балансу</h2><button class="modal-close" type="button" data-close-modal="topupModal" aria-label="Закрити">×</button></div>
+      <form class="topup-form" id="topupForm">
+        <label for="topupAmount">Сума поповнення</label>
+        <select id="topupAmount" name="amount">
+          <option value="100">100 ₴</option>
+          <option value="200">200 ₴</option>
+          <option value="300">300 ₴</option>
+          <option value="500">500 ₴</option>
+          <option value="1000">1000 ₴</option>
+          <option value="2000">2000 ₴</option>
+        </select>
+        <div class="modal-status" id="topupStatus" role="status"></div>
+        <button class="modal-primary" id="topupSubmit" type="submit">Створити заявку</button>
+      </form>
+    </section>
+  </div>
 
   <script>
     const tg = window.Telegram?.WebApp;
@@ -272,21 +327,6 @@
         document.getElementById('avatar').textContent = '';
       }
     }
-    if (tg?.initData) {
-      fetch('/api/profile', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.initData})
-      }).then(response => {
-        if (!response.ok) throw new Error('Не вдалося завантажити профіль');
-        return response.json();
-      }).then(profile => {
-        document.getElementById('profileName').textContent = profile.display_name;
-        document.getElementById('profileId').textContent = `#${profile.id}`;
-        document.getElementById('balance').textContent = `${profile.balance} ₴`;
-      }).catch(error => console.error(error));
-    }
-
     const publicRooms = [
       {id:'room1',name:'Пітьорік 2',game:'Trinka',min:5,max:50},
       {id:'room2',name:'Пітьорік',game:'Trinka',min:5,max:50},
@@ -306,11 +346,109 @@
     let renderedRound = 0;
     let turnClockTimer = null;
     let turnDeadline = 0;
+    let profileData = null;
 
     const lobby = document.getElementById('lobby');
     const tableScreen = document.getElementById('tableScreen');
     const roomGrid = document.getElementById('rooms');
     const banner = document.getElementById('banner');
+
+    async function apiRequest(url, options = {}) {
+      const headers = new Headers(options.headers || {});
+      if (tg?.initData) headers.set('X-Telegram-Init-Data', tg.initData);
+      if (options.body) headers.set('Content-Type', 'application/json');
+      let response;
+      try {
+        response = await fetch(url, {...options, headers});
+      } catch {
+        throw new Error('Не вдалося з’єднатися із сервером. Перевірте інтернет і спробуйте ще раз.');
+      }
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error('Сервер повернув некоректну відповідь. Спробуйте ще раз.');
+      }
+      if (!response.ok) {
+        const detail = response.status === 401
+          ? 'Сесія Telegram відсутня або застаріла. Перезапустіть міні-застосунок і спробуйте ще раз.'
+          : typeof data.detail === 'string'
+            ? data.detail
+            : Array.isArray(data.detail)
+              ? 'Перевірте вибрану суму та спробуйте ще раз.'
+              : 'Не вдалося виконати запит.';
+        throw new Error(detail);
+      }
+      return data;
+    }
+
+    function renderProfile(profile) {
+      profileData = profile;
+      document.getElementById('profileName').textContent = profile.display_name;
+      document.getElementById('profileId').textContent = `#${profile.id}`;
+      document.getElementById('balance').textContent = `${profile.balance} ₴`;
+      document.getElementById('modalProfileId').textContent = `#${profile.id}`;
+      document.getElementById('modalProfileName').textContent = profile.display_name;
+      document.getElementById('modalProfileBalance').textContent = `${profile.balance} ₴`;
+      renderProfileHistory(profile.history || []);
+    }
+
+    function renderProfileHistory(items) {
+      const history = document.getElementById('profileHistory');
+      history.replaceChildren();
+      if (!items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'history-item';
+        empty.textContent = 'Заявок поки немає';
+        history.appendChild(empty);
+        return;
+      }
+      const statusLabels = {pending:'Очікує', approved:'Підтверджена', rejected:'Відхилена'};
+      items.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'history-item';
+        const description = document.createElement('div');
+        description.textContent = item.kind === 'deposit' ? 'Поповнення' : 'Виведення';
+        const date = document.createElement('small');
+        date.textContent = new Date(item.created_at).toLocaleString('uk-UA');
+        description.appendChild(date);
+        const amount = document.createElement('strong');
+        amount.className = 'history-status';
+        amount.textContent = `${item.amount} ₴ · ${statusLabels[item.status] || item.status}`;
+        row.append(description, amount);
+        history.appendChild(row);
+      });
+    }
+
+    async function loadProfile() {
+      const status = document.getElementById('profileStatus');
+      if (!tg?.initData) {
+        status.textContent = 'Відкрийте міні-застосунок через Telegram, щоб завантажити профіль.';
+        status.classList.add('error');
+        return;
+      }
+      status.textContent = 'Завантажуємо профіль…';
+      status.classList.remove('error');
+      try {
+        const profile = await apiRequest('/api/profile', {method:'GET'});
+        renderProfile(profile);
+        status.textContent = '';
+      } catch (error) {
+        status.textContent = `Не вдалося завантажити профіль: ${error.message}`;
+        status.classList.add('error');
+      }
+    }
+
+    function openProfile() {
+      document.getElementById('profileModal').hidden = false;
+      loadProfile();
+    }
+
+    function openTopup() {
+      document.getElementById('topupStatus').textContent = '';
+      document.getElementById('topupStatus').classList.remove('error');
+      document.getElementById('topupModal').hidden = false;
+    }
 
     function showBanner() {
       banner.classList.add('show');
@@ -608,6 +746,46 @@
     }));
     document.getElementById('roomSearch').addEventListener('input',renderRooms);
     document.getElementById('leaveRoom').addEventListener('click',leaveRoom);
+    document.getElementById('profileButton').addEventListener('click',openProfile);
+    document.getElementById('gameBalanceButton').addEventListener('click',openProfile);
+    document.querySelector('.deposit').addEventListener('click',openTopup);
+    document.querySelectorAll('[data-close-modal]').forEach(button => button.addEventListener('click',() => {
+      document.getElementById(button.dataset.closeModal).hidden = true;
+    }));
+    document.querySelectorAll('.modal-backdrop').forEach(backdrop => backdrop.addEventListener('click',event => {
+      if (event.target === backdrop) backdrop.hidden = true;
+    }));
+    document.addEventListener('keydown',event => {
+      if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop').forEach(modal => modal.hidden = true);
+    });
+    document.getElementById('topupForm').addEventListener('submit',async event => {
+      event.preventDefault();
+      const submit = document.getElementById('topupSubmit');
+      const status = document.getElementById('topupStatus');
+      status.textContent = '';
+      status.classList.remove('error');
+      submit.disabled = true;
+      try {
+        const request = await apiRequest('/api/topups', {
+          method:'POST',
+          body:JSON.stringify({amount:Number(document.getElementById('topupAmount').value)})
+        });
+        status.textContent = `Заявку №${request.id} на ${request.amount} ₴ створено. Статус: очікує підтвердження.`;
+        if (profileData) {
+          try {
+            const updatedProfile = await apiRequest('/api/profile', {method:'GET'});
+            renderProfile(updatedProfile);
+          } catch (error) {
+            console.error('Request created, but profile history refresh failed', error);
+          }
+        }
+      } catch (error) {
+        status.textContent = `Не вдалося створити заявку: ${error.message}`;
+        status.classList.add('error');
+      } finally {
+        submit.disabled = false;
+      }
+    });
     document.getElementById('readyButton').addEventListener('click',() => {
       sendGameMessage({type:'ready'});
     });
@@ -620,6 +798,7 @@
     });
 
     renderRooms();
+    if (tg?.initData) loadProfile();
     refreshPlayers();
     setInterval(refreshPlayers,5000);
   </script>

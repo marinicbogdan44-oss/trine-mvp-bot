@@ -122,6 +122,10 @@ class AdminRequestCreate(BaseModel):
     amount: int = Field(gt=0)
 
 
+class TopUpRequestCreate(BaseModel):
+    amount: int = Field(ge=100, le=2000, multiple_of=100)
+
+
 class AdminRequestDecision(BaseModel):
     status: Literal["approved", "rejected"]
 
@@ -263,6 +267,36 @@ def admin_telegram_id() -> int:
     if telegram_id <= 0:
         raise RuntimeError("ADMIN_ID must be a positive Telegram numeric ID")
     return telegram_id
+
+
+def authenticated_profile(init_data: str) -> Dict[str, object]:
+    telegram_user = verify_telegram_init_data(init_data)
+    display_name = " ".join(
+        part
+        for part in (telegram_user.get("first_name"), telegram_user.get("last_name"))
+        if isinstance(part, str) and part
+    ) or telegram_user.get("username") or "Гравець"
+    username = telegram_user.get("username")
+    return register_user(
+        int(telegram_user["id"]),
+        username if isinstance(username, str) else None,
+        str(display_name),
+    )
+
+
+def profile_history(tg_id: int, limit: int = 50) -> list[Dict[str, object]]:
+    with connect_database() as connection:
+        rows = connection.execute(
+            """
+            SELECT id, kind, amount, status, created_at, updated_at
+            FROM balance_requests
+            WHERE tg_id = ?
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (tg_id, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def debit_balance(tg_id: int, amount: int) -> bool:
@@ -659,18 +693,55 @@ async def user_profile(payload: Dict[str, str]) -> Dict[str, object]:
     init_data = payload.get("init_data")
     if not init_data:
         raise HTTPException(status_code=401, detail="Telegram initData is required")
-    telegram_user = verify_telegram_init_data(init_data)
-    display_name = " ".join(
-        part
-        for part in (telegram_user.get("first_name"), telegram_user.get("last_name"))
-        if isinstance(part, str) and part
-    ) or telegram_user.get("username") or "Гравець"
-    username = telegram_user.get("username")
-    return register_user(
-        int(telegram_user["id"]),
-        username if isinstance(username, str) else None,
-        str(display_name),
-    )
+    profile = authenticated_profile(init_data)
+    return {**profile, "history": profile_history(int(profile["tg_id"]))}
+
+
+@app.get("/api/profile")
+async def get_user_profile(
+    x_telegram_init_data: str | None = Header(default=None),
+) -> Dict[str, object]:
+    if not x_telegram_init_data:
+        raise HTTPException(status_code=401, detail="Telegram initData is required")
+    profile = authenticated_profile(x_telegram_init_data)
+    return {**profile, "history": profile_history(int(profile["tg_id"]))}
+
+
+@app.get("/api/profile/history")
+async def get_user_profile_history(
+    x_telegram_init_data: str | None = Header(default=None),
+) -> list[Dict[str, object]]:
+    if not x_telegram_init_data:
+        raise HTTPException(status_code=401, detail="Telegram initData is required")
+    profile = authenticated_profile(x_telegram_init_data)
+    return profile_history(int(profile["tg_id"]))
+
+
+@app.post("/api/topups")
+async def create_topup_request(
+    request_data: TopUpRequestCreate,
+    x_telegram_init_data: str | None = Header(default=None),
+) -> Dict[str, object]:
+    if not x_telegram_init_data:
+        raise HTTPException(status_code=401, detail="Telegram initData is required")
+    profile = authenticated_profile(x_telegram_init_data)
+    now = datetime.now(timezone.utc).isoformat()
+    with connect_database() as connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO balance_requests (tg_id, kind, amount, status, created_at, updated_at)
+            VALUES (?, 'deposit', ?, 'pending', ?, ?)
+            """,
+            (profile["tg_id"], request_data.amount, now, now),
+        )
+        request = connection.execute(
+            """
+            SELECT id, tg_id, kind, amount, status, created_at, updated_at
+            FROM balance_requests WHERE id = ?
+            """,
+            (cursor.lastrowid,),
+        ).fetchone()
+    return dict(request)
 
 
 @app.post("/api/admin/balance")

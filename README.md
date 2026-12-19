@@ -9,6 +9,8 @@ Set `ADMIN_ID` to the administrator's Telegram numeric ID. Admin endpoints requi
 - `POST /api/admin/requests` creates a deposit or withdrawal request with `tg_id`, `kind` and positive integer `amount` in UAH. `GET /api/admin/requests` lists requests and optionally filters by `status`.
 - `POST /api/admin/requests/{id}/decision` approves or rejects a pending request. Approved withdrawals debit the requested amount; 5% is counted as commission and the remainder is the payout.
 - `GET /api/admin/commission` returns the 5% rate and total commission from approved withdrawals.
+- User profile and request-history endpoints use signed Telegram `initData` and are available to every valid Telegram user (not only the admin): `GET /api/profile`, `POST /api/profile`, `GET /api/profile/history`.
+- `POST /api/topups` creates a pending deposit request for the signed-in user. Amounts must be between 100 and 2000 UAH in increments of 100.
 
 ## Trinka table
 
